@@ -1,0 +1,222 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define TAM_HASH 10
+
+// ======== STRUCTS ========
+
+// Estrutura da árvore de salas (mansão)
+typedef struct Sala {
+    char nome[50];
+    struct Sala *esq;
+    struct Sala *dir;
+} Sala;
+
+// Estrutura da árvore de busca binária (pistas)
+typedef struct PistaBST {
+    char pista[100];
+    struct PistaBST *esq;
+    struct PistaBST *dir;
+} PistaBST;
+
+// Estrutura da tabela hash (pistas → suspeitos)
+typedef struct NoHash {
+    char pista[100];
+    char suspeito[50];
+    struct NoHash *prox;
+} NoHash;
+
+// ======== FUNÇÕES DA TABELA HASH ========
+
+// Função hash simples baseada na soma dos caracteres
+int hashFunc(char *chave) {
+    int soma = 0;
+    for (int i = 0; chave[i] != '\0'; i++)
+        soma += chave[i];
+    return soma % TAM_HASH;
+}
+
+// Cria a tabela hash vazia
+void inicializarHash(NoHash *tabela[]) {
+    for (int i = 0; i < TAM_HASH; i++)
+        tabela[i] = NULL;
+}
+
+/**
+ * inserirNaHash()
+ * Insere uma associação pista → suspeito na tabela hash.
+ */
+void inserirNaHash(NoHash *tabela[], char *pista, char *suspeito) {
+    int pos = hashFunc(pista);
+    NoHash *novo = (NoHash *)malloc(sizeof(NoHash));
+    strcpy(novo->pista, pista);
+    strcpy(novo->suspeito, suspeito);
+    novo->prox = tabela[pos];
+    tabela[pos] = novo;
+}
+
+/**
+ * encontrarSuspeito()
+ * Retorna o nome do suspeito associado a uma pista específica.
+ */
+char *encontrarSuspeito(NoHash *tabela[], char *pista) {
+    int pos = hashFunc(pista);
+    NoHash *atual = tabela[pos];
+    while (atual != NULL) {
+        if (strcmp(atual->pista, pista) == 0)
+            return atual->suspeito;
+        atual = atual->prox;
+    }
+    return NULL;
+}
+
+// ======== FUNÇÕES DA ÁRVORE DE PISTAS ========
+
+/**
+ * inserirPista()
+ * Insere uma nova pista na árvore BST em ordem alfabética.
+ */
+PistaBST *inserirPista(PistaBST *raiz, char *pista) {
+    if (raiz == NULL) {
+        PistaBST *novo = (PistaBST *)malloc(sizeof(PistaBST));
+        strcpy(novo->pista, pista);
+        novo->esq = novo->dir = NULL;
+        return novo;
+    }
+    if (strcmp(pista, raiz->pista) < 0)
+        raiz->esq = inserirPista(raiz->esq, pista);
+    else if (strcmp(pista, raiz->pista) > 0)
+        raiz->dir = inserirPista(raiz->dir, pista);
+    return raiz;
+}
+
+/**
+ * exibirPistas()
+ * Mostra as pistas coletadas em ordem alfabética.
+ */
+void exibirPistas(PistaBST *raiz) {
+    if (raiz != NULL) {
+        exibirPistas(raiz->esq);
+        printf("- %s\n", raiz->pista);
+        exibirPistas(raiz->dir);
+    }
+}
+
+/**
+ * contarPistasDoSuspeito()
+ * Conta quantas pistas associadas a um suspeito específico foram coletadas.
+ */
+int contarPistasDoSuspeito(PistaBST *raiz, NoHash *tabela[], char *suspeito) {
+    if (raiz == NULL) return 0;
+    int cont = 0;
+    char *s = encontrarSuspeito(tabela, raiz->pista);
+    if (s != NULL && strcmp(s, suspeito) == 0)
+        cont = 1;
+    return cont +
+           contarPistasDoSuspeito(raiz->esq, tabela, suspeito) +
+           contarPistasDoSuspeito(raiz->dir, tabela, suspeito);
+}
+
+// ======== FUNÇÕES DA ÁRVORE DE SALAS ========
+
+/**
+ * criarSala()
+ * Cria dinamicamente uma sala com nome e filhos nulos.
+ */
+Sala *criarSala(char *nome) {
+    Sala *nova = (Sala *)malloc(sizeof(Sala));
+    strcpy(nova->nome, nome);
+    nova->esq = nova->dir = NULL;
+    return nova;
+}
+
+// Retorna uma pista associada ao nome da sala (lógica fixa)
+char *obterPistaDaSala(char *nomeSala) {
+    if (strcmp(nomeSala, "Biblioteca") == 0) return "Luvas com sangue";
+    if (strcmp(nomeSala, "Cozinha") == 0) return "Faca limpa";
+    if (strcmp(nomeSala, "Escritorio") == 0) return "Documento rasgado";
+    if (strcmp(nomeSala, "Sala de Estar") == 0) return "Relogio quebrado";
+    if (strcmp(nomeSala, "Jardim") == 0) return "Pegadas de botas";
+    return NULL;
+}
+
+/**
+ * explorarSalas()
+ * Função recursiva que permite o jogador navegar pela mansão.
+ */
+void explorarSalas(Sala *atual, PistaBST **pistas, NoHash *tabela[]) {
+    if (atual == NULL) return;
+
+    printf("\nVocê está na sala: %s\n", atual->nome);
+
+    char *pista = obterPistaDaSala(atual->nome);
+    if (pista != NULL) {
+        printf("Você encontrou uma pista: %s\n", pista);
+        *pistas = inserirPista(*pistas, pista);
+    } else {
+        printf("Nenhuma pista encontrada aqui.\n");
+    }
+
+    char opcao;
+    printf("Ir para esquerda (e), direita (d) ou sair (s)? ");
+    scanf(" %c", &opcao);
+
+    if (opcao == 'e')
+        explorarSalas(atual->esq, pistas, tabela);
+    else if (opcao == 'd')
+        explorarSalas(atual->dir, pistas, tabela);
+    else
+        printf("Você decidiu encerrar a exploração.\n");
+}
+
+/**
+ * verificarSuspeitoFinal()
+ * Fase final: jogador faz uma acusação e o sistema verifica a coerência.
+ */
+void verificarSuspeitoFinal(PistaBST *pistas, NoHash *tabela[]) {
+    printf("\n===== JULGAMENTO FINAL =====\n");
+    printf("Pistas coletadas:\n");
+    exibirPistas(pistas);
+
+    char acusado[50];
+    printf("\nQuem você acredita ser o culpado? ");
+    scanf(" %[^\n]", acusado);
+
+    int qtd = contarPistasDoSuspeito(pistas, tabela, acusado);
+    if (qtd >= 2)
+        printf("\nAcusação válida! %s foi condenado com base em %d pistas.\n", acusado, qtd);
+    else
+        printf("\nAcusação fraca. Apenas %d pista(s) apontam para %s. Caso encerrado sem provas suficientes.\n",
+               qtd, acusado);
+}
+
+// ======== MAIN ========
+
+int main() {
+    // --- Montagem manual da mansão (árvore binária) ---
+    Sala *raiz = criarSala("Sala de Estar");
+    raiz->esq = criarSala("Biblioteca");
+    raiz->dir = criarSala("Cozinha");
+    raiz->esq->esq = criarSala("Jardim");
+    raiz->dir->dir = criarSala("Escritorio");
+
+    // --- Inicialização das estruturas ---
+    PistaBST *pistas = NULL;
+    NoHash *tabela[TAM_HASH];
+    inicializarHash(tabela);
+
+    // --- Associação das pistas com suspeitos ---
+    inserirNaHash(tabela, "Luvas com sangue", "Sr. Black");
+    inserirNaHash(tabela, "Faca limpa", "Sra. White");
+    inserirNaHash(tabela, "Documento rasgado", "Sr. Black");
+    inserirNaHash(tabela, "Relogio quebrado", "Srta. Green");
+    inserirNaHash(tabela, "Pegadas de botas", "Sr. Black");
+
+    printf("=== Detective Quest: A Mansão Enigma ===\n");
+    explorarSalas(raiz, &pistas, tabela);
+    verificarSuspeitoFinal(pistas, tabela);
+
+    printf("\nFim do jogo.\n");
+    return 0;
+}
